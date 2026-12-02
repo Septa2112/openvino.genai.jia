@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 
@@ -89,6 +91,11 @@ std::string patch_gguf_chat_template(const std::string& chat_template);
 /// \brief Returns the model-specific chat template patcher selected by the GGUF tokenizer metadata,
 ///        or an empty function if the tokenizer needs none.
 std::function<std::string(const std::string&)> gguf_chat_template_patcher(
+    const std::map<std::string, GGUFMetaData>& tokenizer_config);
+
+/// \brief Detect end-of-generation (EOG) token IDs from GGUF tokenizer metadata,
+///        matching llama.cpp's special_eog_ids logic.
+std::set<int64_t> detect_gguf_eog_token_ids(
     const std::map<std::string, GGUFMetaData>& tokenizer_config);
 
 }  // namespace genai

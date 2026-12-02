@@ -126,9 +126,7 @@ private:
         cache_state.set_cache_types(cache_types);
         cache_state.seq_length_axis = seq_length_axis;
 
-        if (m_generation_config.eos_token_id == -1) {
-            m_generation_config.set_eos_token_id(m_tokenizer.get_eos_token_id());
-        }
+        apply_default_stop_tokens(m_generation_config, m_tokenizer);
 
         m_sampler.set_tokenizer(m_tokenizer);
         m_sampler.set_seed(m_generation_config.rng_seed);

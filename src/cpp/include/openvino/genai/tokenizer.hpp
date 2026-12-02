@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <optional>
 #include <functional>
+#include <set>
 
 #include "openvino/runtime/tensor.hpp"
 #include "openvino/genai/visibility.hpp"
@@ -353,6 +354,7 @@ private:
     friend class StructuredOutputConfig;
     friend class Sampler;
     friend void set_chat_template_patcher(Tokenizer&, std::function<std::string(const std::string&)>);
+    friend const std::set<int64_t>& get_eog_token_ids(const Tokenizer&);
     std::shared_ptr<TokenizerImpl> m_pimpl;
 };
 

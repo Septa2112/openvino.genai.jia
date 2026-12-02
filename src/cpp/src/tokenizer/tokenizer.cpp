@@ -161,6 +161,25 @@ void set_chat_template_patcher(Tokenizer& tokenizer, std::function<std::string(c
     tokenizer.m_pimpl->set_chat_template_patcher(std::move(patcher));
 }
 
+const std::set<int64_t>& get_eog_token_ids(const Tokenizer& tokenizer) {
+    static const std::set<int64_t> empty;
+    return tokenizer.m_pimpl ? tokenizer.m_pimpl->m_eog_token_ids : empty;
+}
+
+void apply_default_stop_tokens(GenerationConfig& config, const Tokenizer& tokenizer) {
+    const bool had_stop_ids = !config.stop_token_ids.empty();
+    if (config.eos_token_id == -1) {
+        const int64_t eos = tokenizer.get_eos_token_id();
+        if (eos != -1) {
+            config.set_eos_token_id(eos);
+        }
+    }
+    if (!had_stop_ids) {
+        const auto& eog_ids = get_eog_token_ids(tokenizer);
+        config.stop_token_ids.insert(eog_ids.begin(), eog_ids.end());
+    }
+}
+
 Vocab Tokenizer::get_vocab() const {
     const auto& vocab_vector = get_vocab_vector();
 

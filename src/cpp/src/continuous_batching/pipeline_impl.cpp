@@ -324,9 +324,8 @@ void ContinuousBatchingPipeline::ContinuousBatchingImpl::initialize_from_compile
 
     m_sampler = std::make_shared<Sampler>(m_tokenizer, sampler_num_threads);
 
-    // If eos_token_id was not provided, take value
-    if (m_generation_config.eos_token_id == -1)
-        m_generation_config.set_eos_token_id(m_tokenizer.get_eos_token_id());
+    // If eos_token_id / stop_token_ids were not provided, populate from tokenizer
+    apply_default_stop_tokens(m_generation_config, m_tokenizer);
 };
 
 void ContinuousBatchingPipeline::ContinuousBatchingImpl::_prepare_rotation_data_storage(

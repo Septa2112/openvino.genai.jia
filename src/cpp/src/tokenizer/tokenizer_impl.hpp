@@ -51,6 +51,7 @@ public:
     void add_gguf_special_tokens(TokenizedInputs& inputs, const ov::AnyMap& params) const;
     int64_t m_bos_token_id = -1;
     int64_t m_eos_token_id = -1;
+    std::set<int64_t> m_eog_token_ids = {};
     std::string m_pad_token = {};
     std::string m_bos_token = {};
     std::string m_eos_token = {};

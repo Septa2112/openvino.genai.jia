@@ -34,6 +34,12 @@ extern const std::string SDPA_BACKEND;
 /// @brief Registers a stateless transform applied to the tokenizer's current and all future chat templates.
 void set_chat_template_patcher(Tokenizer& tokenizer, std::function<std::string(const std::string&)> patcher);
 
+/// @brief Returns end-of-generation (EOG) token IDs detected for the tokenizer (non-empty for GGUF models).
+const std::set<int64_t>& get_eog_token_ids(const Tokenizer& tokenizer);
+
+/// @brief Populate default eos_token_id and stop_token_ids from the tokenizer when not already specified.
+void apply_default_stop_tokens(GenerationConfig& config, const Tokenizer& tokenizer);
+
 }  // namespace genai
 }  // namespace ov
 

@@ -70,6 +70,7 @@ void GGUFTokenizerImpl::finalize_gguf_tokenizer(const std::shared_ptr<ov::Model>
     if (auto val = get_if_exist<ov::Tensor>(tokenizer_config, "eos_token_id")) {
         m_eos_token_id = static_cast<int64_t>((*val).data<uint32_t>()[0]);
     }
+    m_eog_token_ids = detect_gguf_eog_token_ids(tokenizer_config);
     // SentencePiece decoding omits CONTROL pieces even when special-token filtering is
     // disabled. Read their spelling from the vocabulary so chat templates receive BOS/EOS.
     if (auto vocabulary = get_if_exist<std::vector<std::string>>(tokenizer_config, "tokens")) {

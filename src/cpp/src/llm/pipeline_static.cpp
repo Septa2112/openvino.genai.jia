@@ -115,6 +115,7 @@ StatefulLLMPipeline::StatefulLLMPipeline(
     m_max_prompt_len = kv_desc.max_prompt_len;
     m_kvcache_total = ov::genai::utils::get_npu_kv_cache_capacity(compiled);
     m_request = compiled.create_infer_request();
+    apply_default_stop_tokens(m_generation_config, m_tokenizer);
     m_sampler.set_seed(m_generation_config.rng_seed);
 }
 

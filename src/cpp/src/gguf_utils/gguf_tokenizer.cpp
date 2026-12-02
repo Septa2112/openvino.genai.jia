@@ -49,6 +49,19 @@ constexpr int32_t MIN_CACHE_CAPACITY = 20'000;
 
 namespace ov {
 namespace genai {
+namespace {
+// Known end-of-generation token texts from llama.cpp (llama-vocab.cpp: special_eog_ids).
+// Shared between SentencePiece control-token normalization and GGUF EOG stop-token detection.
+const std::set<std::string>& gguf_eog_markers() {
+    static const std::set<std::string> markers = {
+        "<|eot_id|>", "<|im_end|>", "<|end|>", "<|return|>", "<|call|>", "<|flush|>", "<|calls|>",
+        "<end_of_turn>", "<|endoftext|>", "</s>", "<|eom_id|>", "<EOT>", "_<EOT>", "[EOT]", "[EOS]",
+        "<|end_of_text|>", "<end_of_utterance>", "<eos>", "<turn|>", "<|tool_response>",
+        "<｜end▁of▁sentence｜>", "[e~["};
+    return markers;
+}
+}  // namespace
+
 bool is_gguf_model(const std::filesystem::path& file_path) {
     return file_path.extension() == ".gguf";
 }
@@ -645,10 +658,7 @@ std::tuple<std::shared_ptr<ov::Model>, std::shared_ptr<ov::Model>> create_senten
     auto types = tensor_vec("token_type", int32_t{0});
     // llama.cpp treats these end-of-generation markers as control tokens even when the GGUF types them
     // as normal text (older Gemma files do), so they are matched in the prompt and dropped on decode.
-    static const std::set<std::string> eog_markers = {
-        "<|eot_id|>", "<|im_end|>", "<|end|>", "<|return|>", "<|call|>", "<|flush|>", "<|calls|>", "<end_of_turn>",
-        "<|endoftext|>", "</s>", "<|eom_id|>", "<EOT>", "_<EOT>", "[EOT]", "[EOS]", "<|end_of_text|>",
-        "<end_of_utterance>", "<eos>", "<turn|>", "<|tool_response>", "<｜end▁of▁sentence｜>", "[e~["};
+    const auto& eog_markers = gguf_eog_markers();
     types.resize(tokens.size(), 1);
     for (size_t i = 0; i < tokens.size(); i++) {
         if (types[i] != 3 && types[i] != 6 && eog_markers.count(tokens[i])) types[i] = 3;
@@ -1521,6 +1531,76 @@ std::function<std::string(const std::string&)> gguf_chat_template_patcher(
         return utils::patch_chat_template_undefined_tests;
     }
     return {};
+}
+
+std::set<int64_t> detect_gguf_eog_token_ids(const std::map<std::string, GGUFMetaData>& tokenizer_config) {
+    std::set<int64_t> eog_ids;
+    const auto* tokens = get_if_exist<std::vector<std::string>>(tokenizer_config, "tokens");
+    const auto insert_meta_id = [&](const char* key) {
+        const int32_t id = read_tokenizer_id(tokenizer_config, key);
+        if (id >= 0 && (!tokens || static_cast<size_t>(id) < tokens->size())) {
+            eog_ids.insert(static_cast<int64_t>(id));
+        }
+    };
+
+    // 1. FIM stop tokens from GGUF metadata (llama-vocab.cpp).
+    insert_meta_id("fim_pad_token_id");
+    insert_meta_id("fim_rep_token_id");
+    insert_meta_id("fim_sep_token_id");
+
+    // 2. Known EOG token texts in the vocabulary.
+    if (tokens) {
+        const auto& markers = gguf_eog_markers();
+        for (size_t i = 0; i < tokens->size(); ++i) {
+            if (markers.count((*tokens)[i])) {
+                eog_ids.insert(static_cast<int64_t>(i));
+            }
+        }
+    }
+
+    // 3. Explicit EOS/EOT/EOM IDs from GGUF metadata.
+    insert_meta_id("eos_token_id");
+    insert_meta_id("eot_token_id");
+    insert_meta_id("eom_token_id");
+
+    if (!tokens) {
+        return eog_ids;
+    }
+
+    // 4. Model-specific exclusions from llama-vocab.cpp:
+    //    - o200k_harmony / solar-open use "<|end|>" as a message delimiter, not EOG.
+    //    - gemma4 / paddleocr carry "<|tool_response>" and do not treat "</s>" as EOG.
+    bool has_return = false, has_call = false, has_flush = false, has_end = false;
+    bool has_tool_response = false, has_s = false;
+    int64_t end_id = -1, s_id = -1;
+    for (int64_t tid : eog_ids) {
+        if (tid < 0 || static_cast<size_t>(tid) >= tokens->size()) {
+            continue;
+        }
+        const std::string& text = (*tokens)[static_cast<size_t>(tid)];
+        if (text == "<|return|>") {
+            has_return = true;
+        } else if (text == "<|call|>" || text == "<|calls|>") {
+            has_call = true;
+        } else if (text == "<|flush|>") {
+            has_flush = true;
+        } else if (text == "<|end|>") {
+            has_end = true;
+            end_id = tid;
+        } else if (text == "<|tool_response>") {
+            has_tool_response = true;
+        } else if (text == "</s>") {
+            has_s = true;
+            s_id = tid;
+        }
+    }
+    if (((has_return && has_call) || (has_call && has_flush)) && has_end) {
+        eog_ids.erase(end_id);
+    }
+    if (has_tool_response && has_s) {
+        eog_ids.erase(s_id);
+    }
+    return eog_ids;
 }
 
 std::string patch_gguf_chat_template(const std::string& chat_template) {
